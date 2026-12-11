@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "fetchedAt": "2026-12-11T13:30:44.000Z",
+  "stale": false,
+  "partial": false,
+  "key": { "found": true, "source": "proc1-environ" },
+  "plan": { "tier": "go", "monthlyUsd": 10 },
+  "buckets": [
+    { "id": "rolling", "label": "5 小时", "percent": 0, "status": "ok", "resetsAt": "2026-12-11T18:30:00.000Z", "remainingUsd": 2 },
+    { "id": "weekly", "label": "本周", "percent": 12, "status": "ok", "resetsAt": "2026-12-14T00:00:00.000Z", "remainingUsd": 4.4 },
+    { "id": "monthly", "label": "本月", "percent": 25, "status": "ok", "resetsAt": "2027-01-01T00:00:00.000Z", "remainingUsd": 7.5 }
+  ],
+  "error": null
+}

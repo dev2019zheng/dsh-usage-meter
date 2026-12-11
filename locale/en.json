@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "OpenCode Go usage",
+    "description": "Shows the 5-hour, weekly, and monthly OpenCode Go quota in the session header and proxies the usage endpoint from the Host without storing the API key.",
+    "detail": "docs/DETAIL.md"
+  }
+}

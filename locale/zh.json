@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "OpenCode Go 用量",
+    "description": "在会话头部显示 OpenCode Go 的 5 小时、本周与本月额度；Host 侧代理官方用量接口，密钥只读不落盘。",
+    "detail": "docs/DETAIL.md"
+  }
+}
