@@ -34,7 +34,8 @@
     "docs",
     "icon.svg",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "icons"
   ],
   "engines": {
     "node": ">=22"
