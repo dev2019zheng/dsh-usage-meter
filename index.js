@@ -6,7 +6,7 @@
  * The API key is read per request from its source and never persisted.
  */
 
-import { createRouteHandlers, createUsageService, routes } from './lib/usage.mjs';
+import { createRouteHandlers, createUsageRegistry, routes } from './lib/usage.mjs';
 
 /** Plugin id; cordis.patch.yml carries the same id. */
 export const name = 'usage-meter';
@@ -20,8 +20,10 @@ export { routes };
  * @returns {void}
  */
 export function apply(ctx, config = {}) {
-  const service = createUsageService({ config });
-  const handlers = createRouteHandlers(service);
+  // One registry, one service per configured provider; the client selects with
+  // `?provider=` and defaults to the first available one.
+  const registry = createUsageRegistry({ config });
+  const handlers = createRouteHandlers(registry);
   ctx.inject(['webServer'], (webCtx) => {
     webCtx.effect(
       () => webCtx.webServer.register({ kind: 'exact', path: routes.usage, handler: handlers.usage }),

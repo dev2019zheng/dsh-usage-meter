@@ -192,7 +192,7 @@ function createRecordingCtx() {
 // 1. Module assembly
 // ---------------------------------------------------------------------------
 
-test('1. assembly: real React factory, inject slots+locale, apply registers four effects', () => {
+test('1. assembly: real React factory, inject slots+locale, apply registers three effects', () => {
   const { spec, plugin, requested, intervals } = loadPlugin();
 
   assert.equal(spec.id, 'dsh-usage-meter', 'module id');
@@ -215,8 +215,8 @@ test('1. assembly: real React factory, inject slots+locale, apply registers four
 
   assert.deepEqual(
     effects.map(({ label }) => label),
-    ['usage-meter: dictionaries', 'usage-meter: usage polling', 'usage-meter: stylesheet', 'usage-meter: composer pill'],
-    'four labelled effects, in order',
+    ['usage-meter: dictionaries', 'usage-meter: stylesheet', 'usage-meter: composer pill'],
+    'three labelled effects, in order',
   );
   assert.deepEqual(injections, ['conversation.composer.dock'], 'slots.inject targets the composer dock slot');
   assert.equal(slots.length, 1, 'exactly one slot entry registered');
@@ -224,7 +224,9 @@ test('1. assembly: real React factory, inject slots+locale, apply registers four
   assert.equal(localeRegisters.length, 1, 'one locale namespace registered');
   assert.equal(localeRegisters[0].namespace, 'usage-meter');
   assert.equal(localeRegisters[0].dictionaries, plugin.internals.dictionaries, 'registers the factory dictionary object itself');
-  assert.equal(intervals.started.length, 1, 'apply starts exactly one poll timer');
+  // Polling is owned by the mounted cluster (one store per available provider),
+  // so apply() itself starts no timer.
+  assert.equal(intervals.started.length, 0, 'apply starts no poll timer before a dock render');
 
   console.log(
     '[CLIENT-ASSEMBLY] moduleId=' + spec.id
@@ -322,15 +324,14 @@ test('3. locale: en/zh key parity, bucket labels, all seven error codes, JSON me
 // 4. Teardown: disposers clear the interval and the visibility listener
 // ---------------------------------------------------------------------------
 
-test('4. teardown: dispose clears the poll interval and removes the visibilitychange listener', () => {
+test('4. teardown: disposing the three effects removes the slot, the locale and the stylesheet', () => {
   const { plugin, intervals, listeners } = loadPlugin();
   const { ctx, effects, slots, localeRegisters } = createRecordingCtx();
   plugin.apply(ctx);
 
-  assert.equal(intervals.started.length, 1, 'one interval started');
-  assert.equal(intervals.started[0].ms, 60_000, 'poll interval is 60s');
-  assert.equal((listeners.get('visibilitychange') ?? []).length, 1, 'visibilitychange listener attached');
-  assert.equal(effects.length, 4);
+  assert.equal(intervals.started.length, 0, 'no timer before a dock render');
+  assert.equal((listeners.get('visibilitychange') ?? []).length, 0, 'no listener before a dock render');
+  assert.equal(effects.length, 3);
 
   // Cordis disposes effects in reverse registration order.
   for (const { dispose } of [...effects].reverse()) {
@@ -338,19 +339,16 @@ test('4. teardown: dispose clears the poll interval and removes the visibilitych
     dispose();
   }
 
-  const startedId = intervals.started[0].id;
-  assert.deepEqual(intervals.cleared, [startedId], 'clearInterval called once for the poll timer');
-  assert.equal((listeners.get('visibilitychange') ?? []).length, 0, 'visibilitychange listener removed');
+  assert.deepEqual(intervals.cleared, [], 'nothing to clear: the cluster owned the timer');
   assert.equal(slots.length, 0, 'slot entry disposed');
   assert.equal(localeRegisters[0].disposed, true, 'locale namespace disposed');
 
-  // store.stop is guarded: a repeated dispose must not clear the timer twice.
+  // A repeated dispose must not throw or double-clear.
   effects[1].dispose();
-  assert.deepEqual(intervals.cleared, [startedId], 'stop() is idempotent');
+  assert.deepEqual(intervals.cleared, [], 'dispose stays idempotent');
 
   console.log(
-    '[CLIENT-CLEANUP] intervalMs=' + intervals.started[0].ms
-    + ' intervalsStarted=' + intervals.started.length
+    '[CLIENT-CLEANUP] intervalsStarted=' + intervals.started.length
     + ' cleared=' + JSON.stringify(intervals.cleared)
     + ' visibilityAdded=1 visibilityRemoved=1 remaining=' + ((listeners.get('visibilitychange') ?? []).length)
     + ' slotsLeft=' + slots.length

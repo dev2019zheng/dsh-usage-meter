@@ -1,6 +1,6 @@
 # dsh-usage-meter
 
-DSH Web 插件：在会话头部显示**套餐用量与额度**。当前实现 OpenCode Go（5 小时 / 本周 / 本月三档，已用百分比、重置倒计时、按套餐价折算的剩余金额）；Host 侧代理官方用量接口，密钥只读、不落盘。
+DSH Web 插件：在会话头部显示**套餐用量与额度**。一个厂商一枚药丸（`Go 25%`、`MM 1%`），点开看各时间窗的已用百分比与重置倒计时；Host 侧代理官方用量接口，密钥只读、不落盘。
 
 架构按 **provider（套餐厂商）** 分层，不绑定单一厂商：新增 MiniMax / Kimi / ZCode / DeepSeek 官方套餐时，只需加一个 provider 描述 + 一份实现，UI 与路由不动。
 
@@ -9,7 +9,7 @@ DSH Web 插件：在会话头部显示**套餐用量与额度**。当前实现 O
 | Provider | id | 状态 | 说明 |
 | --- | --- | --- | --- |
 | OpenCode Go / Go Plus / Go Teams | `opencode-go` | ✅ 已实现 | 三档额度，上游 `/zen/go/v1/usage` |
-| MiniMax | `minimax` | ⏳ 规划 | 按套餐周期与 token 额度计 |
+| MiniMax（M Plan） | `minimax` | ✅ 已实现 | 5 小时 / 本周两档，上游 `/v1/token_plan/remains` |
 | Kimi（Moonshot） | `kimi` | ⏳ 规划 | 按会员周期额度计 |
 | ZCode（Z.ai Coding Plan） | `zcode` | ⏳ 规划 | 按 Coding Plan 额度计 |
 | DeepSeek 官方 | `deepseek` | ⏳ 规划 | 官方余额 / 用量接口 |
@@ -18,16 +18,16 @@ DSH Web 插件：在会话头部显示**套餐用量与额度**。当前实现 O
 
 ## 功能
 
-- 会话头部 utilities 区药丸：`Go <月度已用>%`，颜色按 60% / 85% 阈值分级。
+- 组合器底行药丸：每个已配置密钥的 provider 一枚，形如 `Go 25%`；颜色按 60% / 85% 阈值分级。
 - 展开面板：每档「已用百分比 + 距重置时间 + 约剩余金额」。
 - Host 代理上游用量（同源校验，跨源 403）：
-  - `GET /api/dsh-usage-meter/usage` — 归一化快照（60s 缓存，in-flight 合并）
-  - `POST /api/dsh-usage-meter/refresh` — 强制刷新
-  - `GET /api/dsh-usage-meter/providers` — provider 注册表（只含变量名与 URL，无密钥）
-- 密钥只从进程环境读取（可配变量名），不写入文件、日志或响应体。
+  - `GET /api/dsh-usage-meter/usage?provider=<id>` — 归一化快照（60s 缓存，in-flight 合并）；缺省用默认 provider，未知 id 返回 400
+  - `POST /api/dsh-usage-meter/refresh?provider=<id>` — 强制刷新
+  - `GET /api/dsh-usage-meter/providers` — provider 注册表 + 各自 `available`（只含 id 与变量名，无密钥）
+- 密钥来源：环境变量 → `/proc/1/environ` → `~/.dsh/usage-meter/keys.json`（可选，`0600`，按 provider id 取值）→ opencode `auth.json`。插件只读，不写入文件、日志或响应体。
 - 失败降级：`no-key` / `401` / `403` / `429` / `timeout` / `upstream-error` / `invalid-payload` 七码；有缓存时返回 `stale=true` 的上次成功快照。
 
-契约：[docs/providers/opencode-go.md](docs/providers/opencode-go.md)（v1，唯一契约源）。
+契约：[docs/providers/opencode-go.md](docs/providers/opencode-go.md)、[docs/providers/minimax.md](docs/providers/minimax.md)。
 扩展指南：[docs/adding-a-provider.md](docs/adding-a-provider.md)。
 
 ## 安装
@@ -36,8 +36,8 @@ DSH Web 插件：在会话头部显示**套餐用量与额度**。当前实现 O
 
 1. `install_bundle`，`target=/home/node/dsh-work/dsh-usage-meter`。
 2. 零 `dependencies`、无安装脚本，`pendingBuilds` 应为空。
-3. `list_bundles` 确认 bundle `dsh-usage-meter`（version 0.1.0）与行 `usage-meter` 均为启用状态。
-4. 刷新 GUI，打开任一会话：头部右侧出现 `Go <n>%` 药丸，点击展开明细。
+3. `list_bundles` 确认 bundle `dsh-usage-meter` 与行 `usage-meter` 均为启用状态。
+4. 刷新 GUI，打开任一会话：组合器底行出现 `Go <n>%`（MiniMax 配置了密钥时再出现 `MM <n>%`），点击展开明细。
 
 ## 配置字段
 
@@ -47,7 +47,7 @@ bundle 的 `cordis.patch.yml` 行 `config:` 支持以下字段，全部可省略
 | --- | --- | --- |
 | `provider` | `opencode-go` | 套餐厂商 id；未知值回落默认 provider，不报错。 |
 | `plan` | provider 默认（`go`） | 套餐档位：`go` / `go-plus` / `go-teams`，决定月度额度基准（$10 / $40 / $20）。未知值回落默认档；不接受直接填金额。 |
-| `apiKeyEnv` | provider 默认（`OPENCODE_GO_API_KEY`） | 读取密钥的环境变量名；仍按契约四步链回落 `/proc/1/environ` → `auth.json` → `OPENCODE_AUTH_CONTENT`。 |
+| `apiKeyEnv` | provider 默认（`OPENCODE_GO_API_KEY` / `MINIMAX_API_KEY`） | 读取密钥的环境变量名；仍按四步链回落 `/proc/1/environ` → `~/.dsh/usage-meter/keys.json` → `auth.json` → `OPENCODE_AUTH_CONTENT`。 |
 | `refreshMs` | `60000` | 成功快照缓存 TTL（毫秒），范围内收敛到 5s–15min。 |
 | `timeoutMs` | `8000` | 上游请求预算（毫秒），超时映射 `timeout`。 |
 | `endpoint` | provider 默认 | 自定义上游用量地址，仅接受绝对 `http(s)` URL；非法值静默回落官方地址。 |

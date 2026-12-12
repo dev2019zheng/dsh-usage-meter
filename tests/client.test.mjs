@@ -683,15 +683,15 @@ describe('apply', () => {
     assert.equal(typeof localeRegistrations[0].catalog.en, 'object');
     assert.equal(typeof localeRegistrations[0].catalog.zh, 'object');
 
-    assert.equal(effects.length, 4);
+    assert.equal(effects.length, 3);
     for (const effect of effects) {
       assert.equal(effect.label.startsWith('usage-meter:'), true, effect.label);
       assert.equal(typeof effect.dispose, 'function');
     }
 
-    assert.equal(sandbox.__intervals.started.length, 1);
-    assert.equal(sandbox.__intervals.started[0].ms, REFRESH_MS);
-    assert.equal(sandbox.__listeners.get('visibilitychange').length, 1);
+    // Polling now belongs to the mounted cluster (one store per provider), so
+    // apply() itself starts no timer; a dock render does.
+    assert.equal(sandbox.__intervals.started.length, 0);
 
     assert.equal(registrations.length, 1);
     const { options, component } = registrations[0];
@@ -702,26 +702,50 @@ describe('apply', () => {
     assert.equal(options.registrant, 'dsh-usage-meter');
     assert.equal(typeof component, 'function');
 
-    // Disposers are safe to run and tear the poll and the listener down.
+    // Disposers are safe to run twice.
     for (const effect of effects) effect.dispose();
-    assert.equal(sandbox.__intervals.cleared.length, 1);
-    assert.equal(sandbox.__intervals.cleared[0], sandbox.__intervals.started[0].id);
-    assert.equal(sandbox.__listeners.has('visibilitychange'), false);
     for (const effect of effects) effect.dispose();
-    assert.equal(sandbox.__intervals.cleared.length, 1, 'dispose stays idempotent');
+    assert.equal(sandbox.__intervals.cleared.length, 0, 'nothing to clear before a dock renders');
   });
 
-  it('renders the pill through the registered component', () => {
+  it('renders one pill per provider through the indicator', () => {
     const { plugin: fresh } = loadPlugin();
-    const { ctx, registrations } = makeCtx();
-    fresh.apply(ctx);
-    const tree = registrations[0].component({ t: makeT('en') });
+    const { UsageIndicator } = fresh.internals;
+    const snapshot = { phase: 'ready', usage: usagePayload(), errorCode: null, refreshing: false };
+    const store = {
+      getSnapshot: () => snapshot,
+      subscribe: () => () => {},
+      refresh: () => {},
+      start: () => () => {},
+    };
+    const tree = UsageIndicator({ t: makeT('en'), store, meta: { id: 'minimax', short: 'MM', label: 'MiniMax M Plan' } });
     const pills = findAll(tree, node => node.props['data-usage-meter'] === 'pill');
     assert.equal(pills.length, 1);
     assert.equal(pills[0].props.type, 'button');
     assert.equal(pills[0].props['aria-haspopup'], 'dialog');
     assert.equal(pills[0].props['aria-expanded'], false);
-    assert.equal(cjk(textsOf(tree).join(' ')), false);
+    const text = textsOf(tree).join(' ');
+    assert.match(text, /MM/);
+    assert.equal(cjk(text), false);
+  });
+
+  it('asks the host for the provider named on the store', async () => {
+    const { plugin: fresh } = loadPlugin();
+    const { createUsageStore } = fresh.internals;
+    const calls = [];
+    const store = createUsageStore({
+      provider: 'minimax',
+      request: async (path) => {
+        calls.push(path);
+        return { status: 200, ok: true, body: usagePayload() };
+      },
+      setTimer: () => 1,
+      clearTimer: () => {},
+      target: null,
+    });
+    await store.load();
+    assert.deepEqual(calls, ['/api/dsh-usage-meter/usage?provider=minimax']);
+    store.stop();
   });
 
   it('declares the slot and locale services', () => {

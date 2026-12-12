@@ -1,0 +1,14 @@
+{
+  "model_remains": [
+    {
+      "model_name": "general",
+      "weekly_end_time": 1797177600000,
+      "current_weekly_remaining_percent": 40,
+      "current_weekly_status": 3
+    }
+  ],
+  "base_resp": {
+    "status_code": 0,
+    "status_msg": "success"
+  }
+}

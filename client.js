@@ -30,6 +30,7 @@ window.__ModuleLoader__.load({
     /** Same-origin, host-relative routes from contract §4. */
     const USAGE_PATH = '/api/dsh-usage-meter/usage';
     const REFRESH_PATH = '/api/dsh-usage-meter/refresh';
+    const PROVIDERS_PATH = '/api/dsh-usage-meter/providers';
 
     /** Poll cadence; §5 sets the Host cache TTL to the same 60s. */
     const REFRESH_MS = 60_000;
@@ -72,14 +73,14 @@ window.__ModuleLoader__.load({
      */
     const dictionaries = {
       en: {
-        'pill.value': 'Go {percent}%',
-        'pill.unknown': 'Go —',
-        'pill.loading': 'Go …',
-        'pill.title': 'OpenCode Go usage: {percent}% of the monthly quota used',
+        'pill.value': '{name} {percent}%',
+        'pill.unknown': '{name} —',
+        'pill.loading': '{name} …',
+        'pill.title': '{name} usage: {percent}% of the quota used',
         'pill.titleLoading': 'OpenCode Go usage: loading',
         'pill.titleUnavailable': 'OpenCode Go usage: unavailable',
 
-        'panel.title': 'OpenCode Go usage',
+        'panel.title': '{name} usage',
         'panel.plan': 'Plan: {plan}',
         'panel.updated': 'Updated {time}',
         'panel.stale': 'Showing the last values saved {time}',
@@ -128,14 +129,14 @@ window.__ModuleLoader__.load({
         'error.invalid-payload': 'OpenCode returned data this plugin could not read.',
       },
       zh: {
-        'pill.value': 'Go {percent}%',
-        'pill.unknown': 'Go —',
-        'pill.loading': 'Go …',
-        'pill.title': 'OpenCode Go 用量：本月额度已用 {percent}%',
+        'pill.value': '{name} {percent}%',
+        'pill.unknown': '{name} —',
+        'pill.loading': '{name} …',
+        'pill.title': '{name} 用量：额度已用 {percent}%',
         'pill.titleLoading': 'OpenCode Go 用量：读取中',
         'pill.titleUnavailable': 'OpenCode Go 用量：暂无数据',
 
-        'panel.title': 'OpenCode Go 用量',
+        'panel.title': '{name} 用量',
         'panel.plan': '套餐：{plan}',
         'panel.updated': '更新于 {time}',
         'panel.stale': '当前显示 {time} 保存的上次数据',
@@ -571,6 +572,9 @@ window.__ModuleLoader__.load({
       const clearTimer = typeof settings.clearTimer === 'function'
         ? settings.clearTimer
         : id => { clearInterval(id); };
+      const provider = typeof settings.provider === 'string' && settings.provider !== '' ? settings.provider : null;
+      const usagePath = provider === null ? USAGE_PATH : `${USAGE_PATH}?provider=${encodeURIComponent(provider)}`;
+      const refreshPath = provider === null ? REFRESH_PATH : `${REFRESH_PATH}?provider=${encodeURIComponent(provider)}`;
       const target = settings.target !== undefined
         ? settings.target
         : (typeof document === 'undefined' ? null : document);
@@ -622,7 +626,7 @@ window.__ModuleLoader__.load({
         if (inflight !== null) return inflight;
         inflight = (async () => {
           try {
-            const response = await request(USAGE_PATH, { method: 'GET' });
+            const response = await request(usagePath, { method: 'GET' });
             const decision = interpretPayload(response);
             if (decision.phase === 'error') {
               emit({
@@ -656,7 +660,7 @@ window.__ModuleLoader__.load({
         if (snapshot.refreshing) return;
         emit({ ...snapshot, refreshing: true });
         try {
-          await request(REFRESH_PATH, { method: 'POST' });
+          await request(refreshPath, { method: 'POST' });
         } catch {
           // The GET below reports the authoritative state; a failed POST is not fatal.
         }
@@ -820,7 +824,10 @@ window.__ModuleLoader__.load({
      * @returns {import('react').ReactElement} dialog.
      */
     function UsagePanel(props) {
-      const { t, snapshot, position, nowMs, panelRef, onRefresh } = props;
+      const { t, snapshot, position, nowMs, panelRef, onRefresh, meta } = props;
+      const name = meta !== undefined && meta !== null && typeof meta.label === 'string' && meta.label !== ''
+        ? meta.label
+        : 'OpenCode Go';
       const usage = snapshot.usage;
       const stale = isStale(usage, nowMs, REFRESH_MS);
       const rows = usage === null ? null : bucketRows(usage, t);
@@ -830,6 +837,7 @@ window.__ModuleLoader__.load({
         : null;
       const updated = usage === null ? null : formatRelative(usage.fetchedAt, nowMs, t);
       const price = usage !== null && usage.plan !== null && typeof usage.plan === 'object'
+        && typeof usage.plan.monthlyUsd === 'number' && usage.plan.monthlyUsd > 0
         ? formatUsd(usage.plan.monthlyUsd)
         : null;
       const staleNote = usage === null
@@ -853,13 +861,13 @@ window.__ModuleLoader__.load({
           className: 'dsgo-panel',
           'data-usage-meter': 'panel',
           role: 'dialog',
-          'aria-label': t('panel.title'),
+          'aria-label': t('panel.title', { name }),
           style,
         },
         h(
           'div',
           { className: 'dsgo-head' },
-          h('span', { className: 'dsgo-title' }, t('panel.title')),
+          h('span', { className: 'dsgo-title' }, t('panel.title', { name })),
           h(
             'button',
             { type: 'button', className: 'dsgo-button', onClick: onRefresh, disabled: snapshot.refreshing },
@@ -902,7 +910,10 @@ window.__ModuleLoader__.load({
      * @returns {import('react').ReactElement} chip.
      */
     function UsageIndicator(props) {
-      const { t, store } = props;
+      const { t, store, meta } = props;
+      const name = meta !== undefined && meta !== null && typeof meta.short === 'string' && meta.short !== ''
+        ? meta.short
+        : 'Go';
       const snapshot = useUsageSnapshot(store);
       const [open, setOpen] = React.useState(false);
       const [position, setPosition] = React.useState(null);
@@ -912,13 +923,13 @@ window.__ModuleLoader__.load({
       const percent = pickPercent(snapshot.usage === null ? null : snapshot.usage.buckets);
       const tone = toneFor(percent);
       const pillText = snapshot.phase === 'loading' && snapshot.usage === null
-        ? t('pill.loading')
-        : percent === null ? t('pill.unknown') : t('pill.value', { percent });
+        ? t('pill.loading', { name })
+        : percent === null ? t('pill.unknown', { name }) : t('pill.value', { name, percent });
       const pillTitle = snapshot.errorCode !== null && snapshot.usage === null
         ? t(`error.${normalizeCode(snapshot.errorCode)}`)
         : percent === null
           ? (snapshot.phase === 'loading' ? t('pill.titleLoading') : t('pill.titleUnavailable'))
-          : t('pill.title', { percent });
+          : t('pill.title', { name, percent });
 
       React.useEffect(() => {
         if (!open) return undefined;
@@ -966,6 +977,7 @@ window.__ModuleLoader__.load({
         ? createPortal(
           h(UsagePanel, {
             t,
+            meta,
             snapshot,
             position,
             nowMs,
@@ -1007,6 +1019,64 @@ window.__ModuleLoader__.load({
      * @param {object} ctx - Cordis client plugin context (slots + locale services).
      * @returns {void}
      */
+    /**
+     * Read the provider registry, keep the ones with a key, and render one chip
+     * per provider. A failure to read the registry degrades to the default
+     * provider so the chip still explains itself.
+     * @param {{ t: Function, fallback: string }} props - cluster inputs.
+     * @returns {import('react').ReactElement | null} chips.
+     */
+    function UsageCluster(props) {
+      const { t, fallback } = props;
+      const [providers, setProviders] = React.useState(null);
+      const storesRef = React.useRef(new Map());
+
+      React.useEffect(() => {
+        let alive = true;
+        (async () => {
+          let next = [{ id: fallback, short: 'Go', label: 'OpenCode Go' }];
+          try {
+            const response = await requestJson(PROVIDERS_PATH, { method: 'GET' });
+            const body = response === null || response === undefined ? null : response.body;
+            const list = body !== null && body !== undefined && Array.isArray(body.providers) ? body.providers : [];
+            const usable = list.filter((entry) => entry !== null && typeof entry === 'object' && entry.available === true);
+            if (usable.length > 0) next = usable;
+          } catch {
+            // Keep the fallback: a broken registry must not remove the chip.
+          }
+          if (alive) setProviders(next);
+        })();
+        return () => { alive = false; };
+      }, [fallback]);
+
+      if (providers !== null) {
+        for (const entry of providers) {
+          if (!storesRef.current.has(entry.id)) storesRef.current.set(entry.id, createUsageStore({ provider: entry.id }));
+        }
+      }
+
+      React.useEffect(() => {
+        if (providers === null) return undefined;
+        const stops = providers.map((entry) => {
+          const store = storesRef.current.get(entry.id);
+          return store === undefined ? () => {} : store.start();
+        });
+        return () => { for (const stop of stops) stop(); };
+      }, [providers]);
+
+      if (providers === null) return null;
+      return h(
+        React.Fragment,
+        null,
+        providers.map((entry) => h(UsageIndicator, {
+          key: entry.id,
+          t,
+          meta: entry,
+          store: storesRef.current.get(entry.id),
+        })),
+      );
+    }
+
     function apply(ctx) {
       // The stable per-namespace translate function; the slot seat below is the
       // same function, re-derived by the renderer on a locale switch.
@@ -1014,14 +1084,12 @@ window.__ModuleLoader__.load({
 
       ctx.effect(() => ctx.locale.register(NS, dictionaries), 'usage-meter: dictionaries');
 
-      const store = createUsageStore();
-      ctx.effect(() => store.start(), 'usage-meter: usage polling');
-
-      const Indicator = props => h(UsageIndicator, {
-        store,
+      // One chip per provider that has a key; the registry decides which.
+      const Indicator = props => h(UsageCluster, {
+        fallback: 'opencode-go',
         t: props !== null && props !== undefined && typeof props.t === 'function' ? props.t : translate,
       });
-      Indicator.displayName = 'OpenCodeGoUsageIndicator';
+      Indicator.displayName = 'UsageMeterCluster';
 
       // The composer dock styles every direct child (`.dock > * { display: … }`),
       // which turns an inline <style> into visible text. Keep the sheet in
@@ -1058,6 +1126,7 @@ window.__ModuleLoader__.load({
         NS,
         USAGE_PATH,
         REFRESH_PATH,
+        PROVIDERS_PATH,
         REFRESH_MS,
         TICK_MS,
         PANEL_WIDTH,
@@ -1073,13 +1142,14 @@ window.__ModuleLoader__.load({
         formatCountdown,
         formatRelative,
         formatUsd,
+        UsageIndicator,
+        UsageCluster,
         isStale,
         staleMinutes,
         bucketRows,
         placePanel,
         requestJson,
         createUsageStore,
-        UsageIndicator,
         UsagePanel,
       },
     };
