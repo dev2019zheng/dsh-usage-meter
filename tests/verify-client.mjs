@@ -350,7 +350,7 @@ test('4. teardown: disposing the three effects removes the slot, the locale and 
   console.log(
     '[CLIENT-CLEANUP] intervalsStarted=' + intervals.started.length
     + ' cleared=' + JSON.stringify(intervals.cleared)
-    + ' visibilityAdded=1 visibilityRemoved=1 remaining=' + ((listeners.get('visibilitychange') ?? []).length)
+    + ' listenersAfterDispose=' + ((listeners.get('visibilitychange') ?? []).length)
     + ' slotsLeft=' + slots.length
     + ' localeDisposed=' + localeRegisters[0].disposed,
   );
