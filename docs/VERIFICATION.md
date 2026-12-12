@@ -463,3 +463,11 @@ node --test tests/verify-client.mjs
   药丸在手机上不可见；composer dock 在桌面与移动端都渲染。
 - 面板仍 portal 到 `document.body` 且 `position: fixed`，锚点用 `getBoundingClientRect()`，换槽位无需改定位逻辑。
 - 复跑：host 33/33、client 44/44、verify-host 12/12、verify-client 5/5。
+
+## 变更记录 · 2026-12-12（v0.1.2）
+
+- 修复 v0.1.1 的回归：`composer.dock` 会对每个直接子元素套 `display`，槽位里内联的 `<style>`
+  因此变成可见文本（截图中输入框下方那行 `[data-usage-meter="root"] { positi…`）。
+- 样式表改由 `apply` 里的独立 effect 注入 `<head>`，卸载时移除；槽位只渲染药丸按钮。
+- 测试同步：client 44/44（effect 数 3→4、静态断言改为「恰好一次 appendChild，且目标是 head 的自有 style」）、
+  verify-client 5/5。

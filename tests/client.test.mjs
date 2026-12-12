@@ -672,7 +672,7 @@ describe('apply', () => {
     };
   }
 
-  it('registers dictionaries, polling and the header entry', () => {
+  it('registers dictionaries, stylesheet, polling and the composer entry', () => {
     const { plugin: fresh, sandbox } = loadPlugin();
     const { ctx, effects, localeRegistrations, registrations } = makeCtx();
 
@@ -683,7 +683,7 @@ describe('apply', () => {
     assert.equal(typeof localeRegistrations[0].catalog.en, 'object');
     assert.equal(typeof localeRegistrations[0].catalog.zh, 'object');
 
-    assert.equal(effects.length, 3);
+    assert.equal(effects.length, 4);
     for (const effect of effects) {
       assert.equal(effect.label.startsWith('usage-meter:'), true, effect.label);
       assert.equal(typeof effect.dispose, 'function');
@@ -915,11 +915,15 @@ describe('rendering', () => {
 });
 
 describe('source constraints', () => {
-  it('never mutates the host DOM directly', () => {
-    assert.equal(CLIENT_SOURCE.includes('appendChild'), false);
+  it('touches the host DOM only through its own stylesheet', () => {
+    // The composer dock styles every direct child, so an inline <style> shows
+    // up as text; the sheet lives in <head> and is removed by its effect.
+    assert.equal(CLIENT_SOURCE.split('document.head.appendChild').length - 1, 1);
+    assert.equal(CLIENT_SOURCE.split('document.createElement').length - 1, 1);
+    assert.equal(CLIENT_SOURCE.includes("createElement('style')"), true);
     assert.equal(CLIENT_SOURCE.includes('insertBefore'), false);
     assert.equal(CLIENT_SOURCE.includes('innerHTML'), false);
-    assert.equal(CLIENT_SOURCE.includes('document.createElement'), false);
+    assert.equal(/querySelector|getElementById|classList|setAttribute\('style'/.test(CLIENT_SOURCE), false);
   });
 
   it('requests only same-origin relative paths', () => {

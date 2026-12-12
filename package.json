@@ -1,6 +1,6 @@
 {
   "name": "dsh-usage-meter",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "DSH Web plugin: provider-agnostic plan usage meter (OpenCode Go today; MiniMax / Kimi / ZCode / DeepSeek plans next) in the session header.",
   "type": "module",
   "license": "MIT",

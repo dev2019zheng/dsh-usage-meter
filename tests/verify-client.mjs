@@ -192,7 +192,7 @@ function createRecordingCtx() {
 // 1. Module assembly
 // ---------------------------------------------------------------------------
 
-test('1. assembly: real React factory, inject slots+locale, apply registers three effects', () => {
+test('1. assembly: real React factory, inject slots+locale, apply registers four effects', () => {
   const { spec, plugin, requested, intervals } = loadPlugin();
 
   assert.equal(spec.id, 'dsh-usage-meter', 'module id');
@@ -215,8 +215,8 @@ test('1. assembly: real React factory, inject slots+locale, apply registers thre
 
   assert.deepEqual(
     effects.map(({ label }) => label),
-    ['usage-meter: dictionaries', 'usage-meter: usage polling', 'usage-meter: composer pill'],
-    'three labelled effects, in order',
+    ['usage-meter: dictionaries', 'usage-meter: usage polling', 'usage-meter: stylesheet', 'usage-meter: composer pill'],
+    'four labelled effects, in order',
   );
   assert.deepEqual(injections, ['conversation.composer.dock'], 'slots.inject targets the composer dock slot');
   assert.equal(slots.length, 1, 'exactly one slot entry registered');
@@ -330,7 +330,7 @@ test('4. teardown: dispose clears the poll interval and removes the visibilitych
   assert.equal(intervals.started.length, 1, 'one interval started');
   assert.equal(intervals.started[0].ms, 60_000, 'poll interval is 60s');
   assert.equal((listeners.get('visibilitychange') ?? []).length, 1, 'visibilitychange listener attached');
-  assert.equal(effects.length, 3);
+  assert.equal(effects.length, 4);
 
   // Cordis disposes effects in reverse registration order.
   for (const { dispose } of [...effects].reverse()) {
@@ -362,9 +362,13 @@ test('4. teardown: dispose clears the poll interval and removes the visibilitych
 // 5. Static bans
 // ---------------------------------------------------------------------------
 
-test('5. static: no appendChild, no absolute fetch, colors only through --dsw-alias-*', () => {
+test('5. static: one owned <head> stylesheet, no absolute fetch, colors only through --dsw-alias-*', () => {
+  // The composer dock styles every direct child, so the sheet cannot live in
+  // the slot: exactly one appendChild, of the plugin's own <style>, to <head>.
   const appendCalls = SOURCE.match(/\.appendChild\s*\(/g) ?? [];
-  assert.deepEqual(appendCalls, [], 'client never calls appendChild');
+  assert.equal(appendCalls.length, 1, 'exactly one appendChild');
+  assert.equal(SOURCE.includes('document.head.appendChild'), true, 'the append target is <head>');
+  assert.equal(SOURCE.includes("createElement('style')"), true, 'the appended node is the plugin style');
 
   const absoluteUrls = SOURCE.match(/https?:\/\//g) ?? [];
   assert.deepEqual(absoluteUrls, [], 'client contains no absolute URL');

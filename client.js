@@ -979,7 +979,6 @@ window.__ModuleLoader__.load({
       return h(
         React.Fragment,
         null,
-        h('style', { 'data-usage-meter': 'styles' }, CSS_TEXT),
         h(
           'span',
           { ref: rootRef, 'data-usage-meter': 'root' },
@@ -1023,6 +1022,18 @@ window.__ModuleLoader__.load({
         t: props !== null && props !== undefined && typeof props.t === 'function' ? props.t : translate,
       });
       Indicator.displayName = 'OpenCodeGoUsageIndicator';
+
+      // The composer dock styles every direct child (`.dock > * { display: … }`),
+      // which turns an inline <style> into visible text. Keep the sheet in
+      // <head> instead, owned by one effect so unload removes it.
+      ctx.effect(() => {
+        if (typeof document === 'undefined' || document.head === null || document.head === undefined) return () => {};
+        const element = document.createElement('style');
+        element.setAttribute('data-usage-meter', 'styles');
+        element.textContent = CSS_TEXT;
+        document.head.appendChild(element);
+        return () => { element.remove(); };
+      }, 'usage-meter: stylesheet');
 
       ctx.effect(
         () => ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register(
