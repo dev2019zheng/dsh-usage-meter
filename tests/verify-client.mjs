@@ -10,7 +10,7 @@
  *
  * Cover:
  *   1. assembly: factory capture, real react/react-dom, `inject` = slots+locale;
- *   2. slot entry: conversation.session.header.utilities / usage-meter / order 50;
+ *   2. slot entry: conversation.composer.dock / usage-meter / order 50;
  *   3. locale: en/zh key parity, bucket labels, all 7 contract error codes,
  *      locale/*.json metadata parity;
  *   4. teardown: clearInterval and removeEventListener observed after dispose;
@@ -215,10 +215,10 @@ test('1. assembly: real React factory, inject slots+locale, apply registers thre
 
   assert.deepEqual(
     effects.map(({ label }) => label),
-    ['usage-meter: dictionaries', 'usage-meter: usage polling', 'usage-meter: header pill'],
+    ['usage-meter: dictionaries', 'usage-meter: usage polling', 'usage-meter: composer pill'],
     'three labelled effects, in order',
   );
-  assert.deepEqual(injections, ['conversation.session.header.utilities'], 'slots.inject targets the header utilities slot');
+  assert.deepEqual(injections, ['conversation.composer.dock'], 'slots.inject targets the composer dock slot');
   assert.equal(slots.length, 1, 'exactly one slot entry registered');
   assert.equal(typeof slots[0].component, 'function', 'slot component is a function');
   assert.equal(localeRegisters.length, 1, 'one locale namespace registered');
@@ -242,14 +242,14 @@ test('1. assembly: real React factory, inject slots+locale, apply registers thre
 // 2. Slot entry
 // ---------------------------------------------------------------------------
 
-test('2. slot entry: conversation.session.header.utilities / usage-meter / order 50', () => {
+test('2. slot entry: conversation.composer.dock / usage-meter / order 50', () => {
   const { plugin } = loadPlugin();
   const { ctx, slots } = createRecordingCtx();
   plugin.apply(ctx);
 
   assert.equal(slots.length, 1);
   const { definition } = slots[0];
-  assert.equal(definition.name, 'conversation.session.header.utilities');
+  assert.equal(definition.name, 'conversation.composer.dock');
   assert.equal(definition.id, 'usage-meter');
   assert.equal(definition.order, 50);
   assert.equal(definition.locale, 'usage-meter');

@@ -695,7 +695,7 @@ describe('apply', () => {
 
     assert.equal(registrations.length, 1);
     const { options, component } = registrations[0];
-    assert.equal(options.name, 'conversation.session.header.utilities');
+    assert.equal(options.name, 'conversation.composer.dock');
     assert.equal(options.id, 'usage-meter');
     assert.equal(options.order, 50);
     assert.equal(options.locale, 'usage-meter');
@@ -948,7 +948,7 @@ describe('source constraints', () => {
   });
 
   it('declares its slot entry with the contract identity', () => {
-    assert.equal(CLIENT_SOURCE.includes("'conversation.session.header.utilities'"), true);
+    assert.equal(CLIENT_SOURCE.includes("'conversation.composer.dock'"), true);
     assert.equal(CLIENT_SOURCE.includes("id: 'usage-meter'"), true);
     assert.equal(CLIENT_SOURCE.includes('order: 50'), true);
   });

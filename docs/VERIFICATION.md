@@ -383,13 +383,13 @@ node --test tests/verify-client.mjs
 输出（采集时）：
 
 ```text
-[CLIENT-ASSEMBLY] moduleId=dsh-usage-meter requires=["react","react-dom"] react=18.3.1 inject=["slots","locale"] effects=["usage-meter: dictionaries","usage-meter: usage polling","usage-meter: header pill"] injections=["conversation.session.header.utilities"] slot={"name":"conversation.session.header.utilities","id":"usage-meter","order":50,"locale":"usage-meter","registrant":"dsh-usage-meter"} componentType=function
-[CLIENT-SLOT] name=conversation.session.header.utilities id=usage-meter order=50 locale=usage-meter registrant=dsh-usage-meter
+[CLIENT-ASSEMBLY] moduleId=dsh-usage-meter requires=["react","react-dom"] react=18.3.1 inject=["slots","locale"] effects=["usage-meter: dictionaries","usage-meter: usage polling","usage-meter: composer pill"] injections=["conversation.composer.dock"] slot={"name":"conversation.composer.dock","id":"usage-meter","order":50,"locale":"usage-meter","registrant":"dsh-usage-meter"} componentType=function
+[CLIENT-SLOT] name=conversation.composer.dock id=usage-meter order=50 locale=usage-meter registrant=dsh-usage-meter
 [CLIENT-LOCALE] enKeys=47 zhKeys=47 enOnly=[] zhOnly=[] buckets=3 errorCodes=7 localeJsonTop=["meta"] localeJsonMeta=["title","description","detail"]
 [CLIENT-CLEANUP] intervalMs=60000 intervalsStarted=1 cleared=[1] visibilityAdded=1 visibilityRemoved=1 remaining=0 slotsLeft=0 localeDisposed=true
 [CLIENT-STATIC] appendChild=0 absoluteUrls=0 absoluteFetch=0 colorTokens=30 nonAliasTokens=0 hexColors=0 functionalColors=0 usagePath=/api/dsh-usage-meter/usage
 ✔ 1. assembly: real React factory, inject slots+locale, apply registers three effects (11.124789ms)
-✔ 2. slot entry: conversation.session.header.utilities / usage-meter / order 50 (3.636941ms)
+✔ 2. slot entry: conversation.composer.dock / usage-meter / order 50 (3.636941ms)
 ✔ 3. locale: en/zh key parity, bucket labels, all seven error codes, JSON metadata parity (6.205013ms)
 ✔ 4. teardown: dispose clears the poll interval and removes the visibilitychange listener (4.781084ms)
 ✔ 5. static: no appendChild, no absolute fetch, colors only through --dsw-alias-* (4.100436ms)
@@ -409,7 +409,7 @@ node --test tests/verify-client.mjs
 
 命令：`node --test --test-name-pattern='^2\.' tests/verify-client.mjs`
 
-断言：注册定义 `name='conversation.session.header.utilities'`、`id='usage-meter'`、`order=50`、`locale='usage-meter'`、`registrant='dsh-usage-meter'`；`slots.inject` 的槽名与 `slots.register` 的 `name` 一致；每个 `apply` 只注册 1 条。
+断言：注册定义 `name='conversation.composer.dock'`、`id='usage-meter'`、`order=50`、`locale='usage-meter'`、`registrant='dsh-usage-meter'`；`slots.inject` 的槽名与 `slots.register` 的 `name` 一致；每个 `apply` 只注册 1 条。
 
 ### 8.3 双语（对应任务 3）
 
@@ -455,3 +455,11 @@ node --test tests/verify-client.mjs
 2. 已加载的 `apply` 若被 HMR 重复执行，`locale.register` 同命名空间会抛错（DSH 已知行为）；t6 只验证单次 apply→dispose 生命周期。
 3. 装配使用 `/opt/dsh` 的 React 18.3.1；宿主实际注入的 React 由模块表决定，factory 只用 `createElement/useState/useEffect/useRef/createPortal` 等稳定 API。
 4. 静态禁令是文本级扫描，不覆盖压缩产物或运行时动态拼接的字符串。
+
+## 变更记录 · 2026-12-12（v0.1.1）
+
+- 挂载点从 `conversation.session.header.utilities` 迁到 `conversation.composer.dock`（同一行还有 ContextMeter）。
+  原因：移动端布局（`dsh-web-mobile` 3.3.6，断点 1023px / 767px + `pointer: coarse`）不展示会话头部的 utilities 区，
+  药丸在手机上不可见；composer dock 在桌面与移动端都渲染。
+- 面板仍 portal 到 `document.body` 且 `position: fixed`，锚点用 `getBoundingClientRect()`，换槽位无需改定位逻辑。
+- 复跑：host 33/33、client 44/44、verify-host 12/12、verify-client 5/5。

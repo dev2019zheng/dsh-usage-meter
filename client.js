@@ -1,10 +1,11 @@
 /**
  * Client half of dsh-usage-meter.
  *
- * Renders the OpenCode Go quota chip in the session header's right-aligned
- * utilities list (`conversation.session.header.utilities`, id
- * `usage-meter`, order 50) and a three-bucket popover portaled to
- * `document.body`.
+ * Renders the OpenCode Go quota chip in the composer dock
+ * (`conversation.composer.dock`, id `usage-meter`, order 50) — the row that
+ * also carries the context meter, so the chip is visible on desktop and on
+ * the mobile layout where the session header utilities are hidden — and a
+ * three-bucket popover portaled to `document.body`.
  *
  * Contract: docs/providers/opencode-go.md (v1). The Host answers
  * `GET /api/dsh-usage-meter/usage` with the normalized object; the
@@ -190,7 +191,7 @@ window.__ModuleLoader__.load({
      * theme token; no literal palette values and no host DOM mutation.
      */
     const CSS_TEXT = `
-[data-usage-meter="root"] { position: relative; display: inline-flex; flex: none; }
+[data-usage-meter="root"] { position: relative; display: inline-flex; flex: none; align-self: center; }
 [data-usage-meter="pill"] {
   display: inline-flex; align-items: center; gap: 6px; flex: none;
   margin: 0; padding: 1px 8px;
@@ -1024,9 +1025,9 @@ window.__ModuleLoader__.load({
       Indicator.displayName = 'OpenCodeGoUsageIndicator';
 
       ctx.effect(
-        () => ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register(
+        () => ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register(
           {
-            name: 'conversation.session.header.utilities',
+            name: 'conversation.composer.dock',
             id: 'usage-meter',
             order: 50,
             locale: NS,
@@ -1034,7 +1035,7 @@ window.__ModuleLoader__.load({
           },
           Indicator,
         )),
-        'usage-meter: header pill',
+        'usage-meter: composer pill',
       );
     }
 
