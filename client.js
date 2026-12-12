@@ -943,15 +943,17 @@ window.__ModuleLoader__.load({
       const iconUrl = meta !== undefined && meta !== null && typeof meta.icon === 'string' && meta.icon !== ''
         ? meta.icon
         : null;
-      const monoIcon = iconUrl !== null && meta.monoIcon === true;
-      const pillText = iconUrl !== null
+      const [iconBroken, setIconBroken] = React.useState(false);
+      const showIcon = iconUrl !== null && !iconBroken;
+      const monoIcon = showIcon && meta.monoIcon === true;
+      const pillText = showIcon
         ? (snapshot.phase === 'loading' && snapshot.usage === null
           ? t('pill.icon.loading')
           : percent === null ? t('pill.icon.unknown') : t('pill.icon.value', { percent }))
         : (snapshot.phase === 'loading' && snapshot.usage === null
           ? t('pill.loading', { name })
           : percent === null ? t('pill.unknown', { name }) : t('pill.value', { name, percent }));
-      const iconNode = iconUrl === null ? null : (monoIcon
+      const iconNode = !showIcon ? null : (monoIcon
         ? h('span', {
             'data-usage-meter': 'icon',
             'data-mono': 'mask',
@@ -967,6 +969,7 @@ window.__ModuleLoader__.load({
             alt: '',
             src: iconUrl,
             decoding: 'async',
+            onError: () => { setIconBroken(true); },
           }));
       const pillTitle = snapshot.errorCode !== null && snapshot.usage === null
         ? t(`error.${normalizeCode(snapshot.errorCode)}`)
