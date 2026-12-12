@@ -79,6 +79,9 @@ window.__ModuleLoader__.load({
         'pill.title': '{name} usage: {percent}% of the quota used',
         'pill.titleLoading': 'OpenCode Go usage: loading',
         'pill.titleUnavailable': 'OpenCode Go usage: unavailable',
+        'pill.icon.value': '{percent}%',
+        'pill.icon.unknown': '—',
+        'pill.icon.loading': '…',
 
         'panel.title': '{name} usage',
         'panel.plan': 'Plan: {plan}',
@@ -135,6 +138,9 @@ window.__ModuleLoader__.load({
         'pill.title': '{name} 用量：额度已用 {percent}%',
         'pill.titleLoading': 'OpenCode Go 用量：读取中',
         'pill.titleUnavailable': 'OpenCode Go 用量：暂无数据',
+        'pill.icon.value': '{percent}%',
+        'pill.icon.unknown': '—',
+        'pill.icon.loading': '…',
 
         'panel.title': '{name} 用量',
         'panel.plan': '套餐：{plan}',
@@ -202,6 +208,15 @@ window.__ModuleLoader__.load({
   white-space: nowrap; cursor: pointer;
 }
 [data-usage-meter="pill"]:hover { background: var(--dsw-alias-interactive-bg-hover); }
+[data-usage-meter="icon"] {
+  display: block; flex: none; width: 14px; height: 14px; border-radius: 4px;
+}
+[data-usage-meter="icon"][data-mono="mask"] {
+  background-color: currentColor;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-position: center; mask-position: center;
+  -webkit-mask-size: contain; mask-size: contain;
+}
 [data-usage-meter="pill"]:focus-visible {
   outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px;
 }
@@ -914,6 +929,9 @@ window.__ModuleLoader__.load({
       const name = meta !== undefined && meta !== null && typeof meta.short === 'string' && meta.short !== ''
         ? meta.short
         : 'Go';
+      const vendorName = meta !== undefined && meta !== null && typeof meta.label === 'string' && meta.label !== ''
+        ? meta.label
+        : name;
       const snapshot = useUsageSnapshot(store);
       const [open, setOpen] = React.useState(false);
       const [position, setPosition] = React.useState(null);
@@ -922,14 +940,39 @@ window.__ModuleLoader__.load({
       const panelRef = React.useRef(null);
       const percent = pickPercent(snapshot.usage === null ? null : snapshot.usage.buckets);
       const tone = toneFor(percent);
-      const pillText = snapshot.phase === 'loading' && snapshot.usage === null
-        ? t('pill.loading', { name })
-        : percent === null ? t('pill.unknown', { name }) : t('pill.value', { name, percent });
+      const iconUrl = meta !== undefined && meta !== null && typeof meta.icon === 'string' && meta.icon !== ''
+        ? meta.icon
+        : null;
+      const monoIcon = iconUrl !== null && meta.monoIcon === true;
+      const pillText = iconUrl !== null
+        ? (snapshot.phase === 'loading' && snapshot.usage === null
+          ? t('pill.icon.loading')
+          : percent === null ? t('pill.icon.unknown') : t('pill.icon.value', { percent }))
+        : (snapshot.phase === 'loading' && snapshot.usage === null
+          ? t('pill.loading', { name })
+          : percent === null ? t('pill.unknown', { name }) : t('pill.value', { name, percent }));
+      const iconNode = iconUrl === null ? null : (monoIcon
+        ? h('span', {
+            'data-usage-meter': 'icon',
+            'data-mono': 'mask',
+            'aria-hidden': 'true',
+            style: {
+              maskImage: `url("${iconUrl}")`,
+              WebkitMaskImage: `url("${iconUrl}")`,
+            },
+          })
+        : h('img', {
+            'data-usage-meter': 'icon',
+            'aria-hidden': 'true',
+            alt: '',
+            src: iconUrl,
+            decoding: 'async',
+          }));
       const pillTitle = snapshot.errorCode !== null && snapshot.usage === null
         ? t(`error.${normalizeCode(snapshot.errorCode)}`)
         : percent === null
           ? (snapshot.phase === 'loading' ? t('pill.titleLoading') : t('pill.titleUnavailable'))
-          : t('pill.title', { name, percent });
+          : t('pill.title', { name: vendorName, percent });
 
       React.useEffect(() => {
         if (!open) return undefined;
@@ -1007,6 +1050,7 @@ window.__ModuleLoader__.load({
               onClick: () => { setOpen(!open); },
             },
             h('span', { 'data-usage-meter': 'dot', 'aria-hidden': 'true' }),
+            iconNode,
             h('span', null, pillText),
           ),
           panel,
@@ -1034,7 +1078,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         let alive = true;
         (async () => {
-          let next = [{ id: fallback, short: 'Go', label: 'OpenCode Go' }];
+          let next = [{ id: fallback, short: 'Go', label: 'OpenCode Go', icon: null, monoIcon: false }];
           try {
             const response = await requestJson(PROVIDERS_PATH, { method: 'GET' });
             const body = response === null || response === undefined ? null : response.body;

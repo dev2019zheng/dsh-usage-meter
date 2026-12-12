@@ -18,12 +18,16 @@ DSH Web 插件：在会话头部显示**套餐用量与额度**。一个厂商�
 
 ## 功能
 
-- 组合器底行药丸：每个已配置密钥的 provider 一枚，形如 `Go 25%`；颜色按 60% / 85% 阈值分级。
+- 组合器底行药丸：每个已配置密钥的 provider 一枚，形如「厂商 logo + 25%」；颜色按 60% / 85% 阈值分级。
+  - OpenCode 用官方 mark（[icons/opencode-go.svg](icons/opencode-go.svg)），以 CSS mask 渲染，跟随文字色；
+  - MiniMax 用官方 favicon（[icons/minimax.png](icons/minimax.png)），按原色方块显示；
+  - 拉不到图标时退回文字缩写（`Go` / `MM`），不足以影响读数。
 - 展开面板：每档「已用百分比 + 距重置时间 + 约剩余金额」。
 - Host 代理上游用量（同源校验，跨源 403）：
   - `GET /api/dsh-usage-meter/usage?provider=<id>` — 归一化快照（60s 缓存，in-flight 合并）；缺省用默认 provider，未知 id 返回 400
   - `POST /api/dsh-usage-meter/refresh?provider=<id>` — 强制刷新
-  - `GET /api/dsh-usage-meter/providers` — provider 注册表 + 各自 `available`（只含 id 与变量名，无密钥）
+  - `GET /api/dsh-usage-meter/providers` — provider 注册表 + 各自 `available`、`icon`（图标 URL）与 `monoIcon`（只含 id 与变量名，无密钥）
+  - `GET /api/dsh-usage-meter/icon?provider=<id>` — 内置 logo 字节（`image/svg+xml` / `image/png`，`max-age=86400`）
 - 密钥来源：环境变量 → `/proc/1/environ` → `~/.dsh/usage-meter/keys.json`（可选，`0600`，按 provider id 取值）→ opencode `auth.json`。插件只读，不写入文件、日志或响应体。
 - 失败降级：`no-key` / `401` / `403` / `429` / `timeout` / `upstream-error` / `invalid-payload` 七码；有缓存时返回 `stale=true` 的上次成功快照。
 

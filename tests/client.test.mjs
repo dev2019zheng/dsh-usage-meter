@@ -729,6 +729,65 @@ describe('apply', () => {
     assert.equal(cjk(text), false);
   });
 
+  it('shows the provider logo instead of the short name', () => {
+    const { plugin: fresh } = loadPlugin();
+    const { UsageIndicator } = fresh.internals;
+    const snapshot = { phase: 'ready', usage: usagePayload(), errorCode: null, refreshing: false };
+    const store = {
+      getSnapshot: () => snapshot,
+      subscribe: () => () => {},
+      refresh: () => {},
+      start: () => () => {},
+    };
+    const tree = UsageIndicator({
+      t: makeT('en'),
+      store,
+      meta: {
+        id: 'minimax',
+        short: 'MM',
+        label: 'MiniMax M Plan',
+        icon: '/api/dsh-usage-meter/icon?provider=minimax',
+        monoIcon: false,
+      },
+    });
+    const pill = findAll(tree, node => node.props['data-usage-meter'] === 'pill')[0];
+    const icons = findAll(pill, node => node.props['data-usage-meter'] === 'icon');
+    assert.equal(icons.length, 1);
+    assert.equal(icons[0].type, 'img');
+    assert.equal(icons[0].props.src, '/api/dsh-usage-meter/icon?provider=minimax');
+    assert.equal(icons[0].props.alt, '');
+    assert.equal(textsOf(pill).join(''), '25%');
+    assert.match(pill.props['aria-label'], /MiniMax M Plan/);
+  });
+
+  it('renders a mono logo as a mask that follows the text color', () => {
+    const { plugin: fresh } = loadPlugin();
+    const { UsageIndicator } = fresh.internals;
+    const snapshot = { phase: 'loading', usage: null, errorCode: null, refreshing: false };
+    const store = {
+      getSnapshot: () => snapshot,
+      subscribe: () => () => {},
+      refresh: () => {},
+      start: () => () => {},
+    };
+    const tree = UsageIndicator({
+      t: makeT('en'),
+      store,
+      meta: {
+        id: 'opencode-go',
+        short: 'Go',
+        label: 'OpenCode Go',
+        icon: '/api/dsh-usage-meter/icon?provider=opencode-go',
+        monoIcon: true,
+      },
+    });
+    const pill = findAll(tree, node => node.props['data-usage-meter'] === 'pill')[0];
+    const mask = findAll(pill, node => node.props['data-mono'] === 'mask')[0];
+    assert.equal(mask.type, 'span');
+    assert.match(mask.props.style.maskImage, /icon\?provider=opencode-go/);
+    assert.equal(textsOf(pill).join(''), '…');
+  });
+
   it('asks the host for the provider named on the store', async () => {
     const { plugin: fresh } = loadPlugin();
     const { createUsageStore } = fresh.internals;

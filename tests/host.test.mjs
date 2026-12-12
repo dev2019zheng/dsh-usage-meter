@@ -18,6 +18,7 @@ import {
   PLAN_MONTHLY_USD,
   USAGE_URL,
   createRouteHandlers,
+  handleIconRoute,
   createUsageService,
   errorMessage,
   fetchUsage,
@@ -422,6 +423,59 @@ test('service: the key never appears in snapshots or logs', async () => {
 // 5. Route glue: method, origin, body budget, HTTP matrix
 // ---------------------------------------------------------------------------
 
+/** Collect a binary response without decoding it as JSON. */
+function binaryRes() {
+  const out = { status: 0, headers: null, raw: null };
+  return {
+    out,
+    writeHead(status, headers) { out.status = status; out.headers = headers; },
+    end(payload) { out.raw = payload; },
+  };
+}
+
+/** Build a GET request for the icon route. */
+function iconReq(query, { method = 'GET', origin } = {}) {
+  return { method, url: `/api/dsh-usage-meter/icon${query}`, headers: { host: 'dsh.cationapp.com', ...(origin === undefined ? {} : { origin }) } };
+}
+
+test('icon route: serves each bundled logo with its own content type', () => {
+  const png = binaryRes();
+  handleIconRoute(iconReq('?provider=minimax'), png);
+  assert.equal(png.out.status, 200);
+  assert.equal(png.out.headers['Content-Type'], 'image/png');
+  assert.ok(png.out.raw.length > 500);
+  assert.deepEqual([...png.out.raw.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+  const svg = binaryRes();
+  handleIconRoute(iconReq('?provider=opencode-go'), svg);
+  assert.equal(svg.out.status, 200);
+  assert.equal(svg.out.headers['Content-Type'], 'image/svg+xml');
+  assert.match(svg.out.raw.toString('utf8'), /<svg/);
+});
+
+test('icon route: rejects unknown providers, wrong methods, and cross-origin calls', () => {
+  const unknown = binaryRes();
+  handleIconRoute(iconReq('?provider=nope'), unknown);
+  assert.equal(unknown.out.status, 404);
+
+  const missing = binaryRes();
+  handleIconRoute(iconReq(''), missing);
+  assert.equal(missing.out.status, 404);
+
+  const post = binaryRes();
+  handleIconRoute(iconReq('?provider=minimax', { method: 'POST' }), post);
+  assert.equal(post.out.status, 405);
+
+  const cross = binaryRes();
+  handleIconRoute(iconReq('?provider=minimax', { origin: 'https://evil.example' }), cross);
+  assert.equal(cross.out.status, 403);
+
+  const head = binaryRes();
+  handleIconRoute(iconReq('?provider=minimax', { method: 'HEAD' }), head);
+  assert.equal(head.out.status, 200);
+  assert.equal(head.out.raw, undefined);
+});
+
 /** Collect one fake ServerResponse. */
 function fakeRes() {
   const out = { status: 0, headers: null, body: null, raw: null };
@@ -476,6 +530,7 @@ test('routes: fixed paths and one exact registration each', async () => {
     usage: '/api/dsh-usage-meter/usage',
     refresh: '/api/dsh-usage-meter/refresh',
     providers: '/api/dsh-usage-meter/providers',
+    icon: '/api/dsh-usage-meter/icon',
   });
 
   const plugin = await import('../index.js');
@@ -489,7 +544,7 @@ test('routes: fixed paths and one exact registration each', async () => {
     inject: (services, fn) => { assert.deepEqual(services, ['webServer']); return fn(webCtx); },
   };
   plugin.apply(ctx, {});
-  assert.deepEqual(registered.map((row) => row.path), [routes.usage, routes.refresh, routes.providers]);
+  assert.deepEqual(registered.map((row) => row.path), [routes.usage, routes.refresh, routes.providers, routes.icon]);
   assert.ok(registered.every((row) => row.kind === 'exact' && typeof row.handler === 'function'));
 });
 

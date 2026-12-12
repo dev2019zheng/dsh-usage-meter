@@ -1,6 +1,6 @@
 {
   "name": "dsh-usage-meter",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "DSH Web plugin: per-provider plan usage chips (OpenCode Go, MiniMax) with reset countdowns.",
   "type": "module",
   "license": "MIT",

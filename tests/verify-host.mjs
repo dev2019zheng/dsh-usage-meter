@@ -557,11 +557,12 @@ test('5b. the real key (and its 8-char prefix) appears in no file in the bundle'
 // 6. Route surface sanity (registration is t2's contract, re-asserted here)
 // ---------------------------------------------------------------------------
 
-test('6. exported routes are the three exact contract paths', async () => {
+test('6. exported routes are the exact contract paths', async () => {
   assert.deepEqual(routes, {
     usage: '/api/dsh-usage-meter/usage',
     refresh: '/api/dsh-usage-meter/refresh',
     providers: '/api/dsh-usage-meter/providers',
+    icon: '/api/dsh-usage-meter/icon',
   });
   assert.equal(USAGE_URL, 'https://opencode.ai/zen/go/v1/usage');
 

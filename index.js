@@ -6,7 +6,7 @@
  * The API key is read per request from its source and never persisted.
  */
 
-import { createRouteHandlers, createUsageRegistry, routes } from './lib/usage.mjs';
+import { createRouteHandlers, createUsageRegistry, handleIconRoute, routes } from './lib/usage.mjs';
 
 /** Plugin id; cordis.patch.yml carries the same id. */
 export const name = 'usage-meter';
@@ -36,6 +36,10 @@ export function apply(ctx, config = {}) {
     webCtx.effect(
       () => webCtx.webServer.register({ kind: 'exact', path: routes.providers, handler: handlers.providers }),
       'usage-meter: providers route',
+    );
+    webCtx.effect(
+      () => webCtx.webServer.register({ kind: 'exact', path: routes.icon, handler: handleIconRoute }),
+      'usage-meter: icon route',
     );
   });
 }
