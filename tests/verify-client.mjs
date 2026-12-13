@@ -9,7 +9,7 @@
  * through that suite's tree stubs.
  *
  * Cover:
- *   1. assembly: factory capture, real react/react-dom, `inject` = slots+locale;
+ *   1. assembly: factory capture, real react/react-dom, `inject` = slots+locale+modelDirectories;
  *   2. slot entry: conversation.composer.dock / usage-meter / order 50;
  *   3. locale: en/zh key parity, bucket labels, all 7 contract error codes,
  *      locale/*.json metadata parity;
@@ -192,7 +192,7 @@ function createRecordingCtx() {
 // 1. Module assembly
 // ---------------------------------------------------------------------------
 
-test('1. assembly: real React factory, inject slots+locale, apply registers three effects', () => {
+test('1. assembly: real React factory, inject slots+locale+modelDirectories, apply registers three effects', () => {
   const { spec, plugin, requested, intervals } = loadPlugin();
 
   assert.equal(spec.id, 'dsh-usage-meter', 'module id');
@@ -204,7 +204,7 @@ test('1. assembly: real React factory, inject slots+locale, apply registers thre
 
   // `inject` is created inside the vm realm, so copy it into a host array
   // before deep comparison (cross-realm arrays have distinct prototypes).
-  assert.deepEqual([...plugin.inject], ['slots', 'locale'], 'inject lists slots and locale');
+  assert.deepEqual([...plugin.inject], ['slots', 'locale', 'modelDirectories'], 'inject lists slots, locale and modelDirectories');
   assert.ok(plugin.inject.includes('slots'), 'inject contains slots');
   assert.ok(plugin.inject.includes('locale'), 'inject contains locale');
   assert.equal(typeof plugin.apply, 'function');

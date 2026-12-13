@@ -1,6 +1,6 @@
 # dsh-usage-meter
 
-DSH Web 插件：在会话头部显示**套餐用量与额度**。一个厂商一枚药丸（`Go 25%`、`MM 1%`），点开看各时间窗的已用百分比与重置倒计时；Host 侧代理官方用量接口，密钥只读、不落盘。
+DSH Web 在输入框底部显示一个套餐用量按钮，默认跟随当前会话的模型提供商。点击后可查看各套餐的用量和重置倒计时。
 
 架构按 **provider（套餐厂商）** 分层，不绑定单一厂商：新增 MiniMax / Kimi / ZCode / DeepSeek 官方套餐时，只需加一个 provider 描述 + 一份实现，UI 与路由不动。
 
@@ -18,10 +18,10 @@ DSH Web 插件：在会话头部显示**套餐用量与额度**。一个厂商�
 
 ## 功能
 
-- 组合器底行药丸：每个已配置密钥的 provider 一枚，形如「厂商 logo + 25%」；颜色按 60% / 85% 阈值分级。
-  - OpenCode 用官方 mark（[icons/opencode-go.svg](icons/opencode-go.svg)），以 CSS mask 渲染，跟随文字色；
-  - MiniMax 用官方 favicon（[icons/minimax.png](icons/minimax.png)），按原色方块显示；
-  - 拉不到图标时退回文字缩写（`Go` / `MM`），不足以影响读数。
+- 底栏按当前会话的 provider ID 匹配套餐。用量优先显示本月，其次本周、最近 5 小时。数字旁的 `+N` 表示另有 N 个套餐。
+- 只列出模型目录中有可用模型、插件已支持且配置了用量凭据的 provider。当前模型没有对应套餐时，按钮只显示「套餐」和数量，展开说明暂无额度数据。没有任何可查询的套餐时隐藏入口。查询失败显示「—」，真实零用量显示 0%。
+- 点击一行查看详情，可选择「底栏常显」或「跟随模型」。手动选择仅在当前会话组件挂载期间有效。
+- [OpenCode 官方品牌页](https://opencode.ai/brand) 提供的 [透明版 SVG](https://opencode.ai/brand/files/opencode-logo-transparent-dark.svg) 原样保存在 [icons/opencode-go.svg](icons/opencode-go.svg) ，使用 CSS mask 适配主题。MiniMax 使用 [官方 favicon](icons/minimax.png) 。
 - 展开面板：每档「已用百分比 + 距重置时间 + 约剩余金额」。
 - Host 代理上游用量（同源校验，跨源 403）：
   - `GET /api/dsh-usage-meter/usage?provider=<id>` — 归一化快照（60s 缓存，in-flight 合并）；缺省用默认 provider，未知 id 返回 400
@@ -41,7 +41,7 @@ DSH Web 插件：在会话头部显示**套餐用量与额度**。一个厂商�
 1. `install_bundle`，`target=/home/node/dsh-work/dsh-usage-meter`。
 2. 零 `dependencies`、无安装脚本，`pendingBuilds` 应为空。
 3. `list_bundles` 确认 bundle `dsh-usage-meter` 与行 `usage-meter` 均为启用状态。
-4. 刷新 GUI，打开任一会话：组合器底行出现 `Go <n>%`（MiniMax 配置了密钥时再出现 `MM <n>%`），点击展开明细。
+4. 刷新 GUI，打开会话并切换模型，检查底栏套餐是否跟随模型提供商变化。
 
 ## 配置字段
 
@@ -91,7 +91,7 @@ curl -s -X POST -H 'Host: dsh.cationapp.com' -H 'Origin: https://dsh.cationapp.c
   http://127.0.0.1:3083/api/dsh-usage-meter/refresh | head -c 400
 ```
 
-GUI 侧：打开会话 → 头部出现 `Go <n>%` → 点击展开面板，核对各档百分比与上游一致。
+打开底栏套餐列表，点选套餐，核对各时间窗的百分比和重置倒计时。
 
 ## 回滚
 

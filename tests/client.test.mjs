@@ -701,6 +701,9 @@ describe('apply', () => {
     assert.equal(options.locale, 'usage-meter');
     assert.equal(options.registrant, 'dsh-usage-meter');
     assert.equal(typeof component, 'function');
+    const store = {};
+    ctx.modelDirectories = { directoryFor(id) { assert.equal(id, 'session-b'); return { store }; } };
+    assert.equal(options.inject('session-b').meterDirectory, store);
 
     // Disposers are safe to run twice.
     for (const effect of effects) effect.dispose();
@@ -708,7 +711,7 @@ describe('apply', () => {
     assert.equal(sandbox.__intervals.cleared.length, 0, 'nothing to clear before a dock renders');
   });
 
-  it('renders one pill per provider through the indicator', () => {
+  it('renders one dock button', () => {
     const { plugin: fresh } = loadPlugin();
     const { UsageIndicator } = fresh.internals;
     const snapshot = { phase: 'ready', usage: usagePayload(), errorCode: null, refreshing: false };
@@ -760,7 +763,41 @@ describe('apply', () => {
     assert.match(pill.props['aria-label'], /MiniMax M Plan/);
   });
 
-  it('renders a mono logo as a mask that follows the text color', () => {
+  it('requires both an enabled model group and an available usage provider', () => {
+    const groups = ['opencode-go', 'minimax', 'empty'].map(id => ({ id, models: id === 'empty' ? [] : [{}] }));
+    const entries = ['opencode-go', 'minimax', 'empty', 'absent'].map(id => ({ id, implemented: true, available: id !== 'minimax' }));
+    const filter = plugin.internals.connectedPlans;
+    assert.deepEqual(Array.from(filter(entries, groups), entry => entry.id), ['opencode-go']);
+    assert.equal(filter(entries, []).length, 0);
+    assert.equal(filter([{ id: 'minimax', implemented: false, available: true }], groups).length, 0);
+    assert.equal(filter([{ id: 'minimax', available: true }], groups).length, 0);
+  });
+
+  it('follows the billing provider unless explicitly pinned, without guessing another plan', () => {
+    const { selectPlan } = plugin.internals;
+    const entries = [{ id: 'opencode-go' }, { id: 'minimax' }];
+    assert.equal(selectPlan(entries, 'opencode-go', null), entries[0]);
+    assert.equal(selectPlan(entries, 'minimax', null), entries[1]);
+    assert.equal(selectPlan(entries, 'minimax', 'opencode-go'), entries[0]);
+    assert.equal(selectPlan(entries, 'minimax', 'gone'), entries[1]);
+    assert.equal(selectPlan(entries, 'other', null), null);
+  });
+
+  it('shows the official OpenCode logo, extra count and no dot, with a neutral unmatched state', () => {
+    const store = { getSnapshot: () => ({ usage: usagePayload(), errorCode: null }), subscribe: () => () => {} };
+    const props = { store, t: makeT('en'), entries: [{ id: 'opencode-go' }, { id: 'minimax' }] };
+    const tree = UsageIndicator({ ...props, meta: { id: 'opencode-go', label: 'OpenCode Go', icon: '/api/dsh-usage-meter/icon?provider=opencode-go', monoIcon: true } });
+    assert.equal(textsOf(tree).join(''), '25%+1');
+    const logo = findAll(tree, n => n.props['data-mono'] === 'mask')[0];
+    assert.match(logo.props.style.maskImage, /icon\?provider=opencode-go&v=/);
+    assert.equal(findAll(tree, n => n.props['data-usage-meter'] === 'dot').length, 0);
+    const neutral = UsageIndicator({ ...props, meta: null });
+    assert.equal(textsOf(neutral).join(''), 'Plans2');
+    const button = findAll(neutral, n => n.props['data-usage-meter'] === 'pill')[0];
+    assert.match(button.props.title, /No quota data/);
+  });
+
+  it('renders a mono logo as a theme-aware mask', () => {
     const { plugin: fresh } = loadPlugin();
     const { UsageIndicator } = fresh.internals;
     const snapshot = { phase: 'loading', usage: null, errorCode: null, refreshing: false };
@@ -774,7 +811,7 @@ describe('apply', () => {
       t: makeT('en'),
       store,
       meta: {
-        id: 'opencode-go',
+        id: 'other-mono',
         short: 'Go',
         label: 'OpenCode Go',
         icon: '/api/dsh-usage-meter/icon?provider=opencode-go',
@@ -807,8 +844,8 @@ describe('apply', () => {
     store.stop();
   });
 
-  it('declares the slot and locale services', () => {
-    assert.deepEqual([...plugin.inject].sort(), ['locale', 'slots']);
+  it('declares the slot, directory and locale services', () => {
+    assert.deepEqual([...plugin.inject].sort(), ['locale', 'modelDirectories', 'slots']);
     assert.equal(typeof plugin.apply, 'function');
   });
 });

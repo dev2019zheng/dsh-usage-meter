@@ -1,11 +1,8 @@
 /**
  * Client half of dsh-usage-meter.
  *
- * Renders the OpenCode Go quota chip in the composer dock
- * (`conversation.composer.dock`, id `usage-meter`, order 50) — the row that
- * also carries the context meter, so the chip is visible on desktop and on
- * the mobile layout where the session header utilities are hidden — and a
- * three-bucket popover portaled to `document.body`.
+ * One session-aware quota button in the composer dock. The model directory
+ * supplies the active route, while the host registry supplies available plans.
  *
  * Contract: docs/providers/opencode-go.md (v1). The Host answers
  * `GET /api/dsh-usage-meter/usage` with the normalized object; the
@@ -73,12 +70,21 @@ window.__ModuleLoader__.load({
      */
     const dictionaries = {
       en: {
+        'plans.short': 'Plans',
+        'plans.unavailable': 'No quota data for the current model. Other plans are listed below.',
+        'plans.title': 'Plan usage',
+        'plans.current': 'Current',
+        'plans.back': 'Back',
+        'plans.pin': 'Show in dock',
+        'plans.follow': 'Follow model',
+        'plans.pinned': 'Pinned',
+        'plans.close': 'Close',
         'pill.value': '{name} {percent}%',
         'pill.unknown': '{name} —',
         'pill.loading': '{name} …',
         'pill.title': '{name} usage: {percent}% of the quota used',
-        'pill.titleLoading': 'OpenCode Go usage: loading',
-        'pill.titleUnavailable': 'OpenCode Go usage: unavailable',
+        'pill.titleLoading': '{name} usage: loading',
+        'pill.titleUnavailable': '{name} usage: unavailable',
         'pill.icon.value': '{percent}%',
         'pill.icon.unknown': '—',
         'pill.icon.loading': '…',
@@ -132,12 +138,21 @@ window.__ModuleLoader__.load({
         'error.invalid-payload': 'OpenCode returned data this plugin could not read.',
       },
       zh: {
+        'plans.short': '套餐',
+        'plans.unavailable': '当前模型暂无额度数据。下方是其他已接入的套餐。',
+        'plans.title': '套餐用量',
+        'plans.current': '当前模型',
+        'plans.back': '返回',
+        'plans.pin': '底栏常显',
+        'plans.follow': '跟随模型',
+        'plans.pinned': '常显',
+        'plans.close': '关闭',
         'pill.value': '{name} {percent}%',
         'pill.unknown': '{name} —',
         'pill.loading': '{name} …',
         'pill.title': '{name} 用量：额度已用 {percent}%',
-        'pill.titleLoading': 'OpenCode Go 用量：读取中',
-        'pill.titleUnavailable': 'OpenCode Go 用量：暂无数据',
+        'pill.titleLoading': '{name} 用量：读取中',
+        'pill.titleUnavailable': '{name} 用量：暂无数据',
         'pill.icon.value': '{percent}%',
         'pill.icon.unknown': '—',
         'pill.icon.loading': '…',
@@ -209,10 +224,10 @@ window.__ModuleLoader__.load({
 }
 [data-usage-meter="pill"]:hover { background: var(--dsw-alias-interactive-bg-hover); }
 [data-usage-meter="icon"] {
-  display: block; flex: none; width: 14px; height: 14px; border-radius: 4px;
+  display: block; flex: none; width: 18px; height: 18px; border-radius: 4px;
 }
 [data-usage-meter="icon"][data-mono="mask"] {
-  background-color: currentColor;
+  border-radius: 0; background-color: var(--dsw-alias-label-primary);
   -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
   -webkit-mask-position: center; mask-position: center;
   -webkit-mask-size: contain; mask-size: contain;
@@ -228,10 +243,23 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-state-error-primary);
   border-color: var(--dsw-alias-state-error-primary);
 }
-[data-usage-meter="dot"] {
-  width: 6px; height: 6px; border-radius: 50%;
-  background: currentColor; opacity: 0.55; flex: none;
+[data-usage-meter="pill"] { min-height: 24px; border-radius: 8px; gap: 5px; }
+.dsgo-count { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.dsgo-caret { width: 6px; height: 6px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: translateY(2px) rotate(-45deg); }
+[aria-expanded="true"] .dsgo-caret { transform: translateY(-1px) rotate(135deg); }
+.dsgo-choice {
+  display: flex; align-items: center; gap: 9px; text-align: left; flex: none;
+  padding: 8px 4px; min-height: 48px; border: 0; background: transparent;
+  color: inherit; font: inherit; cursor: pointer; border-radius: 6px;
 }
+.dsgo-choice:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dsgo-choice .dsgo-bucket { flex: 1; min-width: 0; }
+.dsgo-choice .dsgo-track { height: 4px; }
+.dsgo-choice .dsgo-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dsgo-choice small { white-space: nowrap; color: var(--dsw-alias-label-secondary); }
+.dsgo-choice .dsgo-percent { margin-left: auto; }
+.dsgo-panel > * { flex-shrink: 0; }
+.dsgo-panel .dsgo-button { min-height: 32px; }
 [data-usage-meter="panel"] {
   position: fixed; z-index: 1000; box-sizing: border-box;
   display: flex; flex-direction: column; gap: 10px;
@@ -840,15 +868,13 @@ window.__ModuleLoader__.load({
      */
     function UsagePanel(props) {
       const { t, snapshot, position, nowMs, panelRef, onRefresh, meta } = props;
-      const name = meta !== undefined && meta !== null && typeof meta.label === 'string' && meta.label !== ''
-        ? meta.label
-        : 'OpenCode Go';
+      const name = meta?.label || meta?.short || meta?.id || 'OpenCode Go';
       const usage = snapshot.usage;
       const stale = isStale(usage, nowMs, REFRESH_MS);
       const rows = usage === null ? null : bucketRows(usage, t);
       const planName = usage !== null && usage.plan !== null && typeof usage.plan === 'object'
         && typeof usage.plan.tier === 'string'
-        ? t(`plan.${usage.plan.tier}`)
+        ? (meta?.plans?.[usage.plan.tier]?.label ?? t(`plan.${usage.plan.tier}`))
         : null;
       const updated = usage === null ? null : formatRelative(usage.fetchedAt, nowMs, t);
       const price = usage !== null && usage.plan !== null && typeof usage.plan === 'object'
@@ -860,25 +886,10 @@ window.__ModuleLoader__.load({
         : usage.stale === true
           ? t('panel.stale', { time: updated === null ? '' : updated })
           : stale ? t('panel.staleHint', { minutes: staleMinutes(usage, nowMs) }) : null;
-      const style = {
-        position: 'fixed',
-        left: position === null ? 8 : position.left,
-        width: position === null ? PANEL_WIDTH : position.width,
-        maxHeight: position === null ? undefined : position.maxHeight,
-        ...(position !== null && position.top !== undefined ? { top: position.top } : {}),
-        ...(position !== null && position.bottom !== undefined ? { bottom: position.bottom } : {}),
-      };
-
       return h(
         'div',
-        {
-          ref: panelRef,
-          className: 'dsgo-panel',
-          'data-usage-meter': 'panel',
-          role: 'dialog',
-          'aria-label': t('panel.title', { name }),
-          style,
-        },
+        panelProps(panelRef, position, t('panel.title', { name })),
+        props.navigation,
         h(
           'div',
           { className: 'dsgo-head' },
@@ -918,17 +929,65 @@ window.__ModuleLoader__.load({
       );
     }
 
-    /**
-     * Header chip: the pill plus its portaled popover. Owns the open state,
-     * the countdown clock, dismissal, and placement.
-     * @param {{ t: Function, store: object }} props - locale seat and shared store.
-     * @returns {import('react').ReactElement} chip.
-     */
+    function panelProps(ref, position, title) {
+      return {
+        ref, className: 'dsgo-panel', 'data-usage-meter': 'panel',
+        role: 'dialog', 'aria-label': title,
+        style: { position: 'fixed', ...(position ?? { left: 8, width: PANEL_WIDTH }) },
+      };
+    }
+
+    function providerIcon(entry, onError) {
+      // The host caches images for a day. Bump the URL when replacing the bundled artwork.
+      const src = entry.id === 'opencode-go' ? entry.icon + '&v=502ff18e' : entry.icon;
+      if (entry.monoIcon) {
+        const mask = `url("${src}")`;
+        return h('span', {
+          'data-usage-meter': 'icon', 'data-mono': 'mask', 'aria-hidden': true,
+          style: { maskImage: mask, WebkitMaskImage: mask },
+        });
+      }
+      return h('img', { 'data-usage-meter': 'icon', src, alt: '', decoding: 'async', onError });
+    }
+
+    function PlanRow({ entry, current, pinned, onClick, t }) {
+      const snapshot = useUsageSnapshot(entry.store);
+      const percent = pickPercent(snapshot.usage?.buckets);
+      const [failed, setFailed] = React.useState(false);
+      const logo = entry.icon && !failed
+        ? providerIcon(entry, () => setFailed(true))
+        : h('strong', null, entry.short || entry.id);
+      return h('button', { type: 'button', className: 'dsgo-choice', onClick },
+        logo,
+        h('span', { className: 'dsgo-bucket', 'data-tone': toneFor(percent) },
+          h('span', { className: 'dsgo-row' },
+            h('span', { className: 'dsgo-title' }, entry.label),
+            current && h('small', null, t('plans.current')),
+            pinned && h('small', null, t('plans.pinned')),
+            h('span', { className: 'dsgo-percent' }, percent === null
+              ? t(snapshot.phase === 'loading' ? 'pill.icon.loading' : 'pill.icon.unknown')
+              : t('pill.icon.value', { percent }))),
+          h('span', { className: 'dsgo-track' },
+            h('span', { className: 'dsgo-fill', style: { display: 'block', width: (percent ?? 0) + '%' } }))));
+    }
+
+    function PlanDetail({ entry, ...props }) {
+      const snapshot = useUsageSnapshot(entry.store);
+      return h(UsagePanel, { ...props, meta: entry, snapshot, onRefresh: () => entry.store.refresh() });
+    }
+
+    const emptySnapshot = { phase: 'idle', usage: null, errorCode: null };
+    const emptyStore = { getSnapshot: () => emptySnapshot, subscribe: () => () => {} };
+
     function UsageIndicator(props) {
-      const { t, store, meta } = props;
+      const { t, store, meta, entries = [], active, pinned, setPinned } = props;
+      const [selected, setSelected] = React.useState(null);
+      const detail = entries.find(entry => entry.id === selected);
+      const neutral = meta === null;
+      const count = entries.length - (neutral ? 0 : 1);
       const name = meta !== undefined && meta !== null && typeof meta.short === 'string' && meta.short !== ''
         ? meta.short
-        : 'Go';
+        : meta?.label || meta?.id || 'Go';
       const vendorName = meta !== undefined && meta !== null && typeof meta.label === 'string' && meta.label !== ''
         ? meta.label
         : name;
@@ -945,7 +1004,6 @@ window.__ModuleLoader__.load({
         : null;
       const [iconBroken, setIconBroken] = React.useState(false);
       const showIcon = iconUrl !== null && !iconBroken;
-      const monoIcon = showIcon && meta.monoIcon === true;
       const pillText = showIcon
         ? (snapshot.phase === 'loading' && snapshot.usage === null
           ? t('pill.icon.loading')
@@ -953,28 +1011,11 @@ window.__ModuleLoader__.load({
         : (snapshot.phase === 'loading' && snapshot.usage === null
           ? t('pill.loading', { name })
           : percent === null ? t('pill.unknown', { name }) : t('pill.value', { name, percent }));
-      const iconNode = !showIcon ? null : (monoIcon
-        ? h('span', {
-            'data-usage-meter': 'icon',
-            'data-mono': 'mask',
-            'aria-hidden': 'true',
-            style: {
-              maskImage: `url("${iconUrl}")`,
-              WebkitMaskImage: `url("${iconUrl}")`,
-            },
-          })
-        : h('img', {
-            'data-usage-meter': 'icon',
-            'aria-hidden': 'true',
-            alt: '',
-            src: iconUrl,
-            decoding: 'async',
-            onError: () => { setIconBroken(true); },
-          }));
-      const pillTitle = snapshot.errorCode !== null && snapshot.usage === null
-        ? t(`error.${normalizeCode(snapshot.errorCode)}`)
+      const iconNode = showIcon ? providerIcon(meta, () => setIconBroken(true)) : null;
+      const pillTitle = neutral ? t('plans.unavailable') : snapshot.errorCode !== null && snapshot.usage === null
+        ? vendorName + ' · ' + t(`error.${normalizeCode(snapshot.errorCode)}`)
         : percent === null
-          ? (snapshot.phase === 'loading' ? t('pill.titleLoading') : t('pill.titleUnavailable'))
+          ? (snapshot.phase === 'loading' ? t('pill.titleLoading', { name: vendorName }) : t('pill.titleUnavailable', { name: vendorName }))
           : t('pill.title', { name: vendorName, percent });
 
       React.useEffect(() => {
@@ -1019,20 +1060,28 @@ window.__ModuleLoader__.load({
         };
       }, [open]);
 
-      const panel = open
-        ? createPortal(
-          h(UsagePanel, {
-            t,
-            meta,
-            snapshot,
-            position,
-            nowMs,
-            panelRef,
-            onRefresh: () => { void store.refresh(); },
-          }),
-          document.body,
-        )
-        : null;
+      const action = (key, onClick) => h('button', { type: 'button', className: 'dsgo-button', onClick }, t(key));
+      const close = () => setOpen(false);
+      const panel = !open ? null : createPortal(detail
+        ? h(PlanDetail, {
+            key: detail.id, entry: detail, t, position, nowMs, panelRef,
+            navigation: h('div', { className: 'dsgo-head' },
+              action('plans.back', () => setSelected(null)),
+              pinned === detail.id
+                ? action('plans.follow', () => { setPinned(null); close(); })
+                : action('plans.pin', () => { setPinned(detail.id); close(); })),
+          })
+        : h('div', panelProps(panelRef, position, t('plans.title')),
+            h('div', { className: 'dsgo-head' },
+              h('strong', null, t('plans.title')),
+              pinned && action('plans.follow', () => { setPinned(null); close(); }),
+              action('plans.close', close)),
+            neutral && h('div', { className: 'dsgo-hint', role: 'status' }, t('plans.unavailable')),
+            entries.map(entry => h(PlanRow, {
+              key: entry.id, t, entry, current: entry.id === active, pinned: entry.id === pinned,
+              onClick: () => setSelected(entry.id),
+            }))),
+        document.body);
 
       return h(
         React.Fragment,
@@ -1050,78 +1099,63 @@ window.__ModuleLoader__.load({
               'aria-expanded': open,
               'aria-label': pillTitle,
               title: pillTitle,
-              onClick: () => { setOpen(!open); },
+              onClick: () => { setSelected(null); setOpen(!open); },
             },
-            h('span', { 'data-usage-meter': 'dot', 'aria-hidden': 'true' }),
             iconNode,
-            h('span', null, pillText),
+            h('span', null, neutral ? t('plans.short') : pillText),
+            count > 0 && h('span', { className: 'dsgo-count' }, neutral ? String(count) : '+' + count),
+            h('span', { className: 'dsgo-caret', 'aria-hidden': true }),
           ),
           panel,
         ),
       );
     }
 
-    /**
-     * Register the dictionaries, the poll store, and the header chip.
-     * @param {object} ctx - Cordis client plugin context (slots + locale services).
-     * @returns {void}
-     */
-    /**
-     * Read the provider registry, keep the ones with a key, and render one chip
-     * per provider. A failure to read the registry degrades to the default
-     * provider so the chip still explains itself.
-     * @param {{ t: Function, fallback: string }} props - cluster inputs.
-     * @returns {import('react').ReactElement | null} chips.
-     */
-    function UsageCluster(props) {
-      const { t, fallback } = props;
-      const [providers, setProviders] = React.useState(null);
-      const storesRef = React.useRef(new Map());
+    // Match the billing route, never the model name (one model can be sold by several providers).
+    function connectedPlans(registry, groups) {
+      const ids = new Set(groups.filter(group => group.models.length > 0).map(group => group.id));
+      return registry.filter(entry => entry?.available === true && entry.implemented === true && ids.has(entry.id));
+    }
 
+    function selectPlan(entries, active, pinned) {
+      return entries.find(entry => entry.id === pinned) ?? entries.find(entry => entry.id === active) ?? null;
+    }
+
+    function UsageCluster({ t, directory }) {
+      const model = React.useSyncExternalStore(
+        fn => directory.subscribe(fn), () => directory.getSnapshot(),
+      );
+      const [entries, setEntries] = React.useState([]);
+      const [pinned, setPinned] = React.useState(null);
       React.useEffect(() => {
         let alive = true;
-        (async () => {
-          let next = [{ id: fallback, short: 'Go', label: 'OpenCode Go', icon: null, monoIcon: false }];
-          try {
-            const response = await requestJson(PROVIDERS_PATH, { method: 'GET' });
-            const body = response === null || response === undefined ? null : response.body;
-            const list = body !== null && body !== undefined && Array.isArray(body.providers) ? body.providers : [];
-            const usable = list.filter((entry) => entry !== null && typeof entry === 'object' && entry.available === true);
-            if (usable.length > 0) next = usable;
-          } catch {
-            // Keep the fallback: a broken registry must not remove the chip.
+        async function loadPlans() {
+          if (!model.groups.length) {
+            setEntries([]);
+            return;
           }
-          if (alive) setProviders(next);
-        })();
-        return () => { alive = false; };
-      }, [fallback]);
-
-      if (providers !== null) {
-        for (const entry of providers) {
-          if (!storesRef.current.has(entry.id)) storesRef.current.set(entry.id, createUsageStore({ provider: entry.id }));
+          const response = await requestJson(PROVIDERS_PATH, { method: 'GET' });
+          if (!alive) return;
+          const registry = response.ok && Array.isArray(response.body?.providers) ? response.body.providers : [];
+          const plans = connectedPlans(registry, model.groups);
+          setEntries(plans.map(entry => ({ ...entry, store: createUsageStore({ provider: entry.id }) })));
         }
-      }
+        loadPlans().catch(() => { if (alive) setEntries([]); });
+        return () => { alive = false; };
+      }, [model.groups]);
 
       React.useEffect(() => {
-        if (providers === null) return undefined;
-        const stops = providers.map((entry) => {
-          const store = storesRef.current.get(entry.id);
-          return store === undefined ? () => {} : store.start();
-        });
+        const stops = entries.map(entry => entry.store.start());
         return () => { for (const stop of stops) stop(); };
-      }, [providers]);
+      }, [entries]);
 
-      if (providers === null) return null;
-      return h(
-        React.Fragment,
-        null,
-        providers.map((entry) => h(UsageIndicator, {
-          key: entry.id,
-          t,
-          meta: entry,
-          store: storesRef.current.get(entry.id),
-        })),
-      );
+      if (!entries.length) return null;
+      const active = model.routable === false ? null : model.current?.provider;
+      const meta = selectPlan(entries, active, pinned);
+      return h(UsageIndicator, {
+        key: meta?.id ?? '', t, entries, active, pinned: meta?.id === pinned ? pinned : null, setPinned, meta,
+        store: meta?.store ?? emptyStore,
+      });
     }
 
     function apply(ctx) {
@@ -1131,9 +1165,9 @@ window.__ModuleLoader__.load({
 
       ctx.effect(() => ctx.locale.register(NS, dictionaries), 'usage-meter: dictionaries');
 
-      // One chip per provider that has a key; the registry decides which.
+      // Scope manual pins to the mounted session.
       const Indicator = props => h(UsageCluster, {
-        fallback: 'opencode-go',
+        key: props.meterSession, directory: props.meterDirectory,
         t: props !== null && props !== undefined && typeof props.t === 'function' ? props.t : translate,
       });
       Indicator.displayName = 'UsageMeterCluster';
@@ -1158,6 +1192,10 @@ window.__ModuleLoader__.load({
             order: 50,
             locale: NS,
             registrant: 'dsh-usage-meter',
+            inject: sessionId => ({
+              meterSession: sessionId,
+              meterDirectory: ctx.modelDirectories.directoryFor(sessionId).store,
+            }),
           },
           Indicator,
         )),
@@ -1166,7 +1204,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale'],
+      inject: ['slots', 'locale', 'modelDirectories'],
       apply,
       /** Pure helpers and the two halves, exposed for the node test suite. */
       internals: {
@@ -1191,6 +1229,8 @@ window.__ModuleLoader__.load({
         formatUsd,
         UsageIndicator,
         UsageCluster,
+        connectedPlans,
+        selectPlan,
         isStale,
         staleMinutes,
         bucketRows,
